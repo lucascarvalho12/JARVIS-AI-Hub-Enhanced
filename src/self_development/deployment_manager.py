@@ -30,6 +30,7 @@ class EnhancedDeploymentManager:
         self.knowledge_repository = knowledge_repository
         self.validation_framework = validation_framework
         self.performance_analyzer = performance_analyzer
+        self.current_version = "v1.0.0"  # Simulate current deployed version
         self.deployment_history = []
         self.backup_directory = os.path.join(os.getcwd(), "backups")
         self.staging_directory = os.path.join(os.getcwd(), "staging")
@@ -374,39 +375,35 @@ class EnhancedDeploymentManager:
 
     def _gradual_deployment(self, code: str, target_file: str, 
                            deployment_record: Dict[str, Any]) -> Dict[str, Any]:
-        """Implements gradual deployment strategy with phased rollout."""
+        """Implements gradual deployment strategy."""
         result = {
             'deployment_successful': False,
-            'deployment_details': 'Gradual deployment strategy',
-            'phases': []
+            'deployment_details': 'Gradual deployment strategy'
         }
-
+        
         try:
-            # Phase 1: Deploy to staging
-            phase1_result = self._deploy_to_staging(code, target_file)
-            result['phases'].append(phase1_result)
+            # Write code to staging area first
+            staging_file = os.path.join(self.staging_directory, os.path.basename(target_file))
+            with open(staging_file, 'w') as f:
+                f.write(code)
             
-            if not phase1_result['success']:
-                result['error'] = 'Phase 1 (staging) failed'
+            # Test the staged code
+            test_result = self._test_staged_code(staging_file)
+            if not test_result['success']:
+                result['error'] = f"Staged code testing failed: {test_result.get('error', 'Unknown error')}"
                 return result
             
-            # Phase 2: Limited testing with monitoring
-            phase2_result = self._limited_testing_with_monitoring(target_file)
-            result['phases'].append(phase2_result)
+            # Deploy to target location
+            shutil.copy2(staging_file, target_file)
             
-            if not phase2_result['success']:
-                result['error'] = 'Phase 2 (limited testing) failed'
-                return result
+            # Simulate gradual traffic increase monitoring
+            traffic_result = self._gradual_traffic_deployment(code, target_file)
             
-            # Phase 3: Full deployment with gradual traffic increase
-            phase3_result = self._gradual_traffic_deployment(code, target_file)
-            result['phases'].append(phase3_result)
-            
-            if phase3_result['success']:
+            if traffic_result['success']:
                 result['deployment_successful'] = True
                 logger.info(f"Gradual deployment completed successfully to {target_file}")
             else:
-                result['error'] = 'Phase 3 (gradual traffic deployment) failed'
+                result['error'] = f"Gradual traffic monitoring failed: {traffic_result.get('error', 'Unknown error')}"
             
         except Exception as e:
             logger.error(f"Gradual deployment failed: {str(e)}")
@@ -416,38 +413,39 @@ class EnhancedDeploymentManager:
 
     def _canary_deployment(self, code: str, target_file: str, 
                           deployment_record: Dict[str, Any]) -> Dict[str, Any]:
-        """Implements canary deployment strategy with advanced monitoring."""
+        """Implements canary deployment strategy."""
         result = {
             'deployment_successful': False,
-            'deployment_details': 'Canary deployment strategy',
-            'canary_metrics': {}
+            'deployment_details': 'Canary deployment strategy'
         }
-
+        
         try:
-            # Create canary version
-            canary_file = f"{target_file}.canary"
+            # 1. Deploy to canary environment (staging)
+            canary_file = os.path.join(self.staging_directory, f"canary_{os.path.basename(target_file)}")
             with open(canary_file, 'w') as f:
                 f.write(code)
             
-            # Advanced canary monitoring with performance analysis
-            monitoring_result = self._advanced_canary_monitoring(canary_file, target_file, duration_seconds=60)
-            result['canary_metrics'] = monitoring_result
+            # 2. Test the canary code
+            test_result = self._test_staged_code(canary_file)
+            if not test_result['success']:
+                result['error'] = f"Canary code testing failed: {test_result.get('error', 'Unknown error')}"
+                return result
             
-            if monitoring_result['success'] and monitoring_result['performance_acceptable']:
-                # Gradual promotion from canary to production
-                promotion_result = self._gradual_canary_promotion(canary_file, target_file)
-                result['promotion_result'] = promotion_result
-                
-                if promotion_result['success']:
-                    result['deployment_successful'] = True
-                    logger.info(f"Canary deployment promoted to production: {target_file}")
-                else:
-                    result['error'] = 'Canary promotion failed'
+            # 3. Simulate advanced monitoring (Zero-Downtime Simulation)
+            monitoring_result = self._advanced_canary_monitoring(canary_file, target_file, duration_seconds=30)
+            
+            if not monitoring_result['success'] or not monitoring_result['performance_acceptable']:
+                result['error'] = "Canary monitoring failed or performance was unacceptable."
+                return result
+            
+            # 4. Promote canary to production
+            promotion_result = self._gradual_canary_promotion(canary_file, target_file)
+            
+            if promotion_result['success']:
+                result['deployment_successful'] = True
+                logger.info(f"Canary deployment completed successfully to {target_file}")
             else:
-                # Remove failed canary
-                if os.path.exists(canary_file):
-                    os.remove(canary_file)
-                result['error'] = 'Canary performance was not acceptable'
+                result['error'] = f"Canary promotion failed: {promotion_result.get('error', 'Unknown error')}"
             
         except Exception as e:
             logger.error(f"Canary deployment failed: {str(e)}")
@@ -457,47 +455,37 @@ class EnhancedDeploymentManager:
 
     def _blue_green_deployment(self, code: str, target_file: str, 
                               deployment_record: Dict[str, Any]) -> Dict[str, Any]:
-        """Implements blue-green deployment strategy with environment switching."""
+        """Implements blue/green deployment strategy."""
         result = {
             'deployment_successful': False,
-            'deployment_details': 'Blue-green deployment strategy',
-            'environments': {}
+            'deployment_details': 'Blue/Green deployment strategy'
         }
-
+        
         try:
-            # Create green environment (new version)
-            green_file = f"{target_file}.green"
+            # Assume 'blue' is the current production (target_file)
+            # 'green' is the new environment (staging)
+            
+            # 1. Deploy to 'green' environment (staging)
+            green_file = os.path.join(self.staging_directory, f"green_{os.path.basename(target_file)}")
+            blue_file = target_file # Current production
+            
             with open(green_file, 'w') as f:
                 f.write(code)
             
-            # Comprehensive testing of green environment
-            green_test_result = self._comprehensive_environment_testing(green_file)
-            result['environments']['green'] = green_test_result
+            # 2. Comprehensive testing of 'green' environment
+            test_result = self._comprehensive_environment_testing(green_file)
+            if not test_result['success']:
+                result['error'] = f"Green environment testing failed: {test_result.get('error', 'Unknown error')}"
+                return result
             
-            if green_test_result['success']:
-                # Prepare blue environment (current production)
-                blue_file = f"{target_file}.blue"
-                
-                # Move current production to blue
-                if os.path.exists(target_file):
-                    shutil.copy2(target_file, blue_file)
-                
-                # Atomic switch from blue to green
-                switch_result = self._atomic_environment_switch(green_file, target_file, blue_file)
-                result['environments']['switch'] = switch_result
-                
-                if switch_result['success']:
-                    result['deployment_successful'] = True
-                    logger.info(f"Blue-green deployment completed: {target_file}")
-                    
-                    # Clean up green file (production is now the target)
-                    os.remove(green_file)
-                else:
-                    result['error'] = 'Environment switch failed'
+            # 3. Atomic switch (Zero-Downtime Simulation)
+            switch_result = self._atomic_environment_switch(green_file, target_file, blue_file)
+            
+            if switch_result['success']:
+                result['deployment_successful'] = True
+                logger.info(f"Blue/Green deployment completed successfully to {target_file}")
             else:
-                result['error'] = 'Green environment testing failed'
-                if os.path.exists(green_file):
-                    os.remove(green_file)
+                result['error'] = f"Atomic switch failed: {switch_result.get('error', 'Unknown error')}"
             
         except Exception as e:
             logger.error(f"Blue-green deployment failed: {str(e)}")
@@ -785,54 +773,35 @@ class EnhancedDeploymentManager:
             # Find deployment record
             deployment_record = None
             for record in self.deployment_history:
-                if record.get('deployment_id') == deployment_id:
+                if record['deployment_id'] == deployment_id:
                     deployment_record = record
                     break
             
             if not deployment_record:
-                return {'success': False, 'error': 'Deployment record not found'}
+                return {'success': False, 'message': f'Deployment record not found for ID: {deployment_id}'}
             
-            backup_path = deployment_record.get('backup_path')
-            target_file = deployment_record.get('target_file')
+            if not deployment_record.get('backup_created') or not deployment_record.get('backup_path'):
+                return {'success': False, 'message': f'No backup available for deployment ID: {deployment_id}'}
             
-            if not backup_path or not os.path.exists(backup_path):
-                return {'success': False, 'error': 'Backup file not found'}
+            # Perform rollback
+            shutil.copy2(deployment_record['backup_path'], deployment_record['target_file'])
             
-            # Restore from backup
-            shutil.copy2(backup_path, target_file)
+            # Simulate version rollback
+            self.current_version = "v1.0.0" # Assuming v1.0.0 is the last known stable version
             
-            # Update deployment record
-            deployment_record['rollback_timestamp'] = datetime.now().isoformat()
-            deployment_record['status'] = 'rolled_back'
+            logger.warning(f"Rollback successful for deployment ID: {deployment_id}. Restored from {deployment_record['backup_path']}")
             
-            logger.info(f"Deployment {deployment_id} rolled back successfully")
-            return {'success': True, 'backup_restored': backup_path}
+            return {'success': True, 'message': f'Successfully rolled back deployment {deployment_id}'}
             
         except Exception as e:
-            logger.error(f"Rollback failed: {str(e)}")
-            return {'success': False, 'error': str(e)}
+            logger.error(f"Rollback failed for deployment ID {deployment_id}: {str(e)}")
+            return {'success': False, 'message': f'Rollback failed: {str(e)}'}
 
-    def _store_deployment_record(self, deployment_record: Dict[str, Any]):
-        """Stores deployment record in history and knowledge repository."""
-        self.deployment_history.append(deployment_record)
-        
-        # Store in knowledge repository if available
-        if self.knowledge_repository:
-            self.knowledge_repository.add_deployment_event(deployment_record)
-        
-        # Keep only last 100 deployment records in memory
-        if len(self.deployment_history) > 100:
-            self.deployment_history = self.deployment_history[-100:]
+    def _store_deployment_record(self, record: Dict[str, Any]):
+        """Stores the deployment record in history."""
+        self.deployment_history.append(record)
 
-    def get_deployment_status(self, deployment_id: str) -> Dict[str, Any]:
-        """Gets the status of a specific deployment."""
-        for record in self.deployment_history:
-            if record.get('deployment_id') == deployment_id:
-                return record
-        
-        return {'error': 'Deployment not found'}
-
-    def get_deployment_history(self, limit: int = 10) -> List[Dict[str, Any]]:
-        """Gets recent deployment history."""
-        return self.deployment_history[-limit:]
-
+    def _generate_new_version_id(self) -> str:
+        """Generates a simple, unique version ID."""
+        now = datetime.now()
+        return f"v{now.strftime('%Y%m%d%H%M%S')}"

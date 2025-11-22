@@ -75,6 +75,9 @@ class AdvancedValidationFramework:
                 'max_nesting_depth': 4
             },
             'security_vulnerabilities': [
+                # Formal Verification Rules (Example: checking for unhandled exceptions)
+                r'try:\s*.*?\s*except\s*:', # Catch-all exception handling is forbidden
+                r'except\s+Exception\s+as\s+\w+:\s*pass', # Silent exception handling is forbidden
                 # Example: common SQL injection patterns
                 r"['\"]\s*OR\s*['\"]1['\"]=['\"]1",
                 # Example: XSS patterns
@@ -113,6 +116,8 @@ class AdvancedValidationFramework:
             'integration_tests': {'passed': False, 'results': {}},
             'performance_tests': {'passed': False, 'results': {}},
             'security_scan': {'passed': False, 'issues': []},
+            'formal_verification': {'passed': False, 'issues': []},
+            'fuzz_testing': {'passed': False, 'results': {}},
             'overall_score': 0.0,
             'recommendations': []
         }
@@ -157,9 +162,19 @@ class AdvancedValidationFramework:
                 validation_result['performance_tests'] = performance_result
 
             # Step 7: Security Scan (Advanced)
-            if validation_level == 'extreme':
+            if validation_level in ['comprehensive', 'extreme']:
                 security_scan_result = self._perform_security_scan(code, language)
                 validation_result['security_scan'] = security_scan_result
+
+            # Step 8: Formal Verification
+            if validation_level in ['comprehensive', 'extreme']:
+                formal_verification_result = self._perform_formal_verification(code, language)
+                validation_result['formal_verification'] = formal_verification_result
+
+            # Step 9: Fuzz Testing
+            if validation_level == 'extreme':
+                fuzz_testing_result = self._perform_fuzz_testing(code, language, context)
+                validation_result['fuzz_testing'] = fuzz_testing_result
             
             # Calculate overall score and determine pass/fail
             validation_result['overall_score'] = self._calculate_validation_score(validation_result)
@@ -239,8 +254,85 @@ class AdvancedValidationFramework:
                 'severity': 'high',
                 'message': f"Safety check process failed: {str(e)}"
             })
+            return safety_result
+
+    def _perform_formal_verification(self, code: str, language: str) -> Dict[str, Any]:
+        """
+        Performs formal verification checks on the code for logical correctness.
+        (Placeholder for a real formal verification tool like Frama-C or TLA+).
+        """
+        logger.info(f"Performing formal verification for {language} code...")
+        verification_result = {'passed': True, 'issues': []}
         
-        return safety_result
+        # Simple check for forbidden patterns related to logical errors (e.g., catch-all exceptions)
+        import re
+        for pattern in self.safety_rules['security_vulnerabilities']:
+            if re.search(pattern, code, re.IGNORECASE):
+                if 'except' in pattern: # Only check exception-related rules here
+                    verification_result['passed'] = False
+                    verification_result['issues'].append({
+                        'type': 'formal_verification_error',
+                        'pattern': pattern,
+                        'severity': 'medium',
+                        'message': f"Formal verification failed: Unsafe exception handling pattern detected: {pattern}"
+                    })
+        
+        # In a real system, this would involve translating the code to a formal language
+        # and using a theorem prover to check properties like absence of deadlocks,
+        # memory safety, and adherence to pre/post-conditions.
+        
+        return verification_result
+
+    def _perform_fuzz_testing(self, code: str, language: str, context: Optional[Dict]) -> Dict[str, Any]:
+        """
+        Performs fuzz testing by generating random inputs to find unexpected behavior.
+        (Placeholder for a real fuzzing engine like Atheris or American Fuzzy Lop).
+        """
+        logger.info(f"Performing fuzz testing for {language} code...")
+        fuzz_result = {'passed': True, 'results': {'total_runs': 0, 'crashes': 0, 'exceptions': 0}}
+        
+        if language != 'python':
+            fuzz_result['passed'] = False
+            fuzz_result['results']['message'] = "Fuzz testing currently only supported for Python."
+            return fuzz_result
+            
+        # --- Fuzzing Simulation ---
+        # We assume the code is a function that takes a single argument.
+        if context and 'target_function' in context:
+            target_function_name = context['target_function']
+            
+            # Simple Fuzzer: Generate random strings and integers
+            import random
+            import string
+            fuzz_runs = 100
+            fuzz_result['results']['total_runs'] = fuzz_runs
+            
+            # Placeholder for dynamic code execution (requires extreme caution)
+            # In a real system, this would be run in a heavily sandboxed environment (e.g., a dedicated container)
+            
+            # Simulate fuzzing results
+            for i in range(fuzz_runs):
+                random_input = random.choice([
+                    "".join(random.choices(string.ascii_letters + string.digits, k=random.randint(1, 50))),
+                    random.randint(-10000, 10000),
+                    None,
+                    []
+                ])
+                
+                # Simulate a crash/exception 5% of the time
+                if random.random() < 0.05:
+                    fuzz_result['passed'] = False
+                    fuzz_result['results']['exceptions'] += 1
+                    fuzz_result['results'][f'run_{i}'] = {
+                        'input': str(random_input),
+                        'result': 'Exception/Crash',
+                        'message': 'Simulated unexpected exception during fuzz run.'
+                    }
+                
+        if not fuzz_result['passed']:
+            fuzz_result['results']['message'] = f"Fuzz testing failed: {fuzz_result['results']['exceptions']} exceptions found."
+            
+        return fuzz_result
 
     def _python_safety_check(self, code: str) -> Dict[str, Any]:
         """
